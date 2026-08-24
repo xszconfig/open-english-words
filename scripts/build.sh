@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# 一键构建与自验证：analyze + test + debug APK
+# 用法: bash scripts/build.sh
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+
+cd "$ROOT/app"
+echo "===== 1/4 flutter pub get ====="
+flutter pub get
+
+echo "===== 2/4 flutter analyze ====="
+flutter analyze
+
+echo "===== 3/4 flutter test ====="
+flutter test
+
+echo "===== 4/4 build debug APK ====="
+# 若用户 shell 里有 ZHIPU_API_KEY，编译期注入（key 只进 APK，不进代码/git）
+DEFINE_ARGS=()
+if [ -z "${ZHIPU_API_KEY:-}" ] && [ -f "$HOME/.zshrc" ]; then
+  eval "$(grep '^export ZHIPU_API_KEY=' "$HOME/.zshrc" 2>/dev/null | head -1)"
+fi
+if [ -n "${ZHIPU_API_KEY:-}" ]; then
+  DEFINE_ARGS+=(--dart-define=ZHIPU_API_KEY="$ZHIPU_API_KEY")
+  echo "(已注入 ZHIPU_API_KEY)"
+else
+  echo "(未找到 ZHIPU_API_KEY，App 将默认走 Mock 模式)"
+fi
+flutter build apk --debug "${DEFINE_ARGS[@]}"
+
+APK="$(find build/app/outputs/flutter-apk -name '*.apk' | head -1)"
+echo "===== DONE ====="
+echo "APK: $APK"
+echo "安装到手机: adb install -r $APK"

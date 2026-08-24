@@ -1,0 +1,16 @@
+# 仓库自包含工具链与构建缓存（不入库）
+toolchain/
+.pub-cache/
+.gradle-home/
+
+# 抠图模型原始下载（二进制，重新下载用 scripts/get_model.sh）
+assets/models/
+
+# 应用产物
+app/build/
+app/.dart_tool/
+app/.flutter-plugins-dependencies
+app/android/local.properties
+
+# 系统杂项
+.DS_Store

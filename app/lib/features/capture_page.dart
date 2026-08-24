@@ -1,0 +1,210 @@
+import 'dart:io';
+
+import 'package:camera/camera.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../core/app_db.dart';
+import 'process_page.dart';
+
+/// 拍照页：相机 + 相册选图。拍完存盘并进入处理页。
+class CapturePage extends ConsumerStatefulWidget {
+  const CapturePage({super.key});
+
+  @override
+  ConsumerState<CapturePage> createState() => _CapturePageState();
+}
+
+class _CapturePageState extends ConsumerState<CapturePage>
+    with WidgetsBindingObserver {
+  CameraController? _controller;
+  bool _ready = false;
+  bool _shooting = false;
+  String? _cameraError;
+  final _picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        setState(() => _cameraError = '未检测到相机');
+        return;
+      }
+      final c = CameraController(
+        cameras.first,
+        ResolutionPreset.high,
+        enableAudio: false,
+      );
+      await c.initialize();
+      if (!mounted) {
+        await c.dispose();
+        return;
+      }
+      setState(() {
+        _controller = c;
+        _ready = true;
+      });
+    } catch (e) {
+      setState(() => _cameraError = '相机不可用：$e');
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized) return;
+    if (state == AppLifecycleState.inactive) {
+      c.dispose();
+      setState(() => _ready = false);
+    } else if (state == AppLifecycleState.resumed) {
+      _initCamera();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onPhoto(String path, {String ext = 'jpg'}) async {
+    if (_shooting) return;
+    setState(() => _shooting = true);
+    try {
+      final dest = await AppDb.instance.newPhotoPath(ext);
+      await File(path).copy(dest);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ProcessPage(photoPath: dest),
+      ));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('保存照片失败：$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _shooting = false);
+    }
+  }
+
+  Future<void> _takePicture() async {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized || _shooting) return;
+    try {
+      final x = await c.takePicture();
+      await _onPhoto(x.path);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('拍照失败：$e')));
+      }
+    }
+  }
+
+  Future<void> _pickFromGallery() async {
+    try {
+      final x = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2048,
+        imageQuality: 90,
+      );
+      if (x != null) await _onPhoto(x.path, ext: 'jpg');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('选图失败：$e')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = _ready && _controller != null
+        ? CameraPreview(_controller!)
+        : Container(
+            color: Colors.black87,
+            child: Center(
+              child: Text(
+                _cameraError ?? '相机启动中…',
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          );
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: const Text('拍照'),
+        actions: [
+          IconButton(
+            tooltip: '从相册选图',
+            icon: const Icon(Icons.photo_library_outlined),
+            onPressed: _shooting ? null : _pickFromGallery,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: _ready
+                    ? _controller!.value.aspectRatio
+                    : 3 / 4,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: preview,
+                ),
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            color: Colors.black,
+            child: Column(
+              children: [
+                const Text(
+                  '对准一个物体，拍一张 📸',
+                  style: TextStyle(color: Colors.white70, fontSize: 15),
+                ),
+                const SizedBox(height: 16),
+                GestureDetector(
+                  onTap: _shooting ? null : _takePicture,
+                  child: Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 4),
+                    ),
+                    child: Center(
+                      child: Container(
+                        width: 56,
+                        height: 56,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
