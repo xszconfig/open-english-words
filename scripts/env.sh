@@ -36,3 +36,7 @@ echo "FLUTTER_ROOT=$FLUTTER_ROOT"
 echo "JAVA_HOME=$JAVA_HOME"
 echo "ANDROID_HOME=${ANDROID_HOME:-未设置}"
 flutter --version 2>/dev/null | head -1 || echo "flutter 不可用（先运行 scripts/setup.sh）"
+
+# 部署 Gradle 镜像 init 脚本（绕过被黑洞的 plugins.gradle.org）
+mkdir -p "$GRADLE_USER_HOME/init.d"
+cp -f "$ROOT/scripts/mirrors.gradle.kts" "$GRADLE_USER_HOME/init.d/" 2>/dev/null || true
