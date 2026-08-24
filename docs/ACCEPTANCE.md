@@ -1,15 +1,15 @@
 # 验收清单（M1–M5）
 
-> 给"明早的你"：按下面的步骤 5 分钟完成验收。全链路默认 **Mock 模式**（无需 API key 即可跑通全部 UI）；接入真实 GLM API 只需填一行 key。
+> 给"明早的你"：按下面的步骤 5 分钟完成验收。构建时已注入你的 ZHIPU_API_KEY，**App 开箱即走真实识别**；没有 key 时自动降级 Mock 模式（带 [示例] 徽标）。
 
 ## 0. 安装 APK（1 分钟）
 
 ```bash
 # APK 位置（昨晚构建产物）
-ls build/app/outputs/flutter-apk/*.apk
+ls app/build/app/outputs/flutter-apk/*.apk
 
 # 手机连上电脑后：
-adb install -r build/app/outputs/flutter-apk/app-debug.apk
+adb install -r app/build/app/outputs/flutter-apk/app-debug.apk
 ```
 
 没有 adb 也没关系：把 APK 文件发到手机直接点安装（需允许"未知来源"）。
@@ -20,17 +20,15 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 - [ ] 对准一个物体（杯子/水果/玩具）按快门，能保存并进入"处理中"动画
 - [ ] （可选）拍照页右上角可从相册选图 —— 便于快速批量测试
 
-## 2. M2 识别链路（Mock 模式 vs 真实模式）
+## 2. M2 识别链路（真实模式 / Mock 模式）
 
-**Mock 模式（默认，无需 key）**：
+**真实模式（默认，APK 已内置你的 key）**：
 - [ ] 处理完成后出现结果卡片：贴纸图 + 英文名 + 音标 + 多语言行（中/日/韩/西）+ 例句
-- [ ] 英文名旁标注 [Mock] 徽标，表示数据是假的
+- [ ] **拍 20 张常见物品，名称正确率 ≥ 90%（验收核心指标）**——昨晚已用香蕉/苹果/猫 3 张图实测 3/3 正确（confidence 1.0）
+- [ ] 设置页可切换模型档位：`glm-4v-flash`（免费，默认）/ `glm-4.5v`（更准）
 
-**切真实模式**：
-1. 打开 App 内"设置"页 → 粘贴 GLM API Key（`open.bigmodel.cn` 控制台获取）
-2. 模型档位选 `glm-4v-flash`（免费）或 `glm-4.5v`（更准）
-3. 重新拍一张 → 卡片不再显示 [Mock]，输出真实识别结果
-- [ ] 拍 20 张常见物品，名称正确率 ≥ 90%（验收核心指标）
+**Mock 模式（无 key 或网络失败时自动降级）**：
+- [ ] 卡片出现 [示例] 徽标 + 橙色提示条，表示数据是假的
 
 ## 3. M3 抠图贴纸
 
@@ -54,7 +52,7 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 
 | 项 | 说明 |
 | --- | --- |
-| GLM key | 需要你登录 bigmodel.cn 拿 key；无 key 时全链路走 Mock |
+| GLM key | 已通过 `--dart-define` 编译期注入本 APK（不落代码/git）；若失效可在设置页替换 |
 | 相机 | 真机拍摄体验需你的手机验证（代码按 CameraX/`camera` 插件标准实现） |
 | 准确率 | Flash 免费档速率限制与精度需实测；不达标切 `glm-4.5v`（约 ¥5/千张） |
 | 抠图模型 | 默认 U²-Netp（4.7MB、快）；追求边缘质量可在脚本里换 BiRefNet（~170MB） |

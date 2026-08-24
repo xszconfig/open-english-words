@@ -21,8 +21,11 @@ export GRADLE_USER_HOME="$ROOT/.gradle-home"
 export HOME="$ROOT/toolchain/home"          # flutter/dart/gradle 的配置写入这里
 mkdir -p "$HOME" "$PUB_CACHE" "$GRADLE_USER_HOME"
 
-# ---- Android SDK：复用系统已装好的 SDK（只读使用）----
-if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
+# ---- Android SDK：优先仓库内 SDK（软链系统组件 + 补充 build-tools 36）----
+if [ -d "$ROOT/toolchain/android-sdk/build-tools" ] && [ -z "${ANDROID_HOME:-}" ]; then
+  export ANDROID_HOME="$ROOT/toolchain/android-sdk"
+  export ANDROID_SDK_ROOT="$ROOT/toolchain/android-sdk"
+elif [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
   CAND="$ORIG_HOME/Library/Android/sdk"
   if [ -d "$CAND" ]; then export ANDROID_HOME="$CAND"; export ANDROID_SDK_ROOT="$CAND"; fi
 fi
