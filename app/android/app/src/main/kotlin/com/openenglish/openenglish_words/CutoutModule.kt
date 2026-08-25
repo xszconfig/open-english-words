@@ -86,18 +86,20 @@ class CutoutModule(private val context: Context) {
         }
         buf.put(rArr); buf.put(gArr); buf.put(bArr); buf.rewind()
 
-        // 3. 推理
+        // 3. 推理（ONNX Runtime 1.20 API：Result 为 Iterable，按名称取 OnnxValue）
         val s = ensureSession()
         val inputName = s.inputNames.first()
         val outputName = s.outputNames.first()
         val shape = longArrayOf(1, 3, inputSize.toLong(), inputSize.toLong())
         val tensor = OnnxTensor.createTensor(env, buf, shape)
         val results = s.run(mapOf(inputName to tensor))
-        val mask = results[outputName]
-        @Suppress("UNCHECKED_CAST")
-        val out = mask.value as Array<Array<Array<FloatArray>>>
-        mask.close()
+        val maskTensor = results.get(outputName).get() as OnnxTensor
+        val maskBuffer = maskTensor.floatBuffer
+        val out0 = FloatArray(inputSize * inputSize)
+        maskBuffer.get(out0)
+        maskTensor.close()
         tensor.close()
+        results.close()
 
         // 4. 掩码（320×320 灰度 → 原图尺寸）
         val w = src.width
@@ -106,7 +108,7 @@ class CutoutModule(private val context: Context) {
         val mp = IntArray(inputSize * inputSize)
         for (y in 0 until inputSize) {
             for (x in 0 until inputSize) {
-                val score = out[0][0][y][x]
+                val score = out0[y * inputSize + x]
                 val a = if (score > 0.5f) 255 else 0
                 mp[y * inputSize + x] = (0xff shl 24) or (a shl 16) or (a shl 8) or a
             }

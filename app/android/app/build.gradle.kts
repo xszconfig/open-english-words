@@ -28,7 +28,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // 沙箱环境无法写 ~/.android，改用仓库内 keystore（配置 AGP 内置的 debug 配置）
+        named("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

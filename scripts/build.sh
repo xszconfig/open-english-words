@@ -28,8 +28,11 @@ else
 fi
 # shellcheck disable=SC2086
 flutter build apk --debug $DEFINE_ARGS
+flutter build apk --release --target-platform android-arm64 $DEFINE_ARGS
 
-APK="$(find build/app/outputs/flutter-apk -name '*.apk' 2>/dev/null | head -1)"
+APK="$(find build/app/outputs/flutter-apk/release -name '*.apk' 2>/dev/null | head -1)"
+APK_DEBUG="$(find build/app/outputs/flutter-apk/debug -name '*.apk' 2>/dev/null | head -1)"
 echo "===== DONE ====="
-echo "APK: $ROOT/app/$APK"
+echo "APK（release/arm64，推荐装机）: $ROOT/app/$APK"
+echo "APK（debug/全架构，开发用）: $ROOT/app/$APK_DEBUG"
 echo "安装到手机: adb install -r $ROOT/app/$APK"
