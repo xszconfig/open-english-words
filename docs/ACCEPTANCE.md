@@ -6,10 +6,13 @@
 
 ```bash
 # APK 位置（昨晚构建产物）
-ls app/build/app/outputs/flutter-apk/*.apk
+# 推荐：release/arm64 精简包（~230MB，AOT 优化，装机快）
+ls app/build/app/outputs/flutter-apk/app-release.apk
+# 开发用：debug 全架构包（~1.4GB，含调试符号）
+ls app/build/app/outputs/flutter-apk/app-debug.apk
 
-# 手机连上电脑后：
-adb install -r app/build/app/outputs/flutter-apk/app-debug.apk
+# 手机连上电脑后（release 包示例）：
+adb install -r app/build/app/outputs/flutter-apk/app-release.apk
 ```
 
 没有 adb 也没关系：把 APK 文件发到手机直接点安装（需允许"未知来源"）。
