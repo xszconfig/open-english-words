@@ -22,7 +22,7 @@ export HOME="$ROOT/toolchain/home"          # flutter/dart/gradle 的配置写�
 mkdir -p "$HOME" "$PUB_CACHE" "$GRADLE_USER_HOME"
 
 # ---- Android SDK：优先仓库内 SDK（软链系统组件 + 补充 build-tools 36）----
-if [ -d "$ROOT/toolchain/android-sdk/build-tools" ] && [ -z "${ANDROID_HOME:-}" ]; then
+if [ -d "$ROOT/toolchain/android-sdk/build-tools" ]; then
   export ANDROID_HOME="$ROOT/toolchain/android-sdk"
   export ANDROID_SDK_ROOT="$ROOT/toolchain/android-sdk"
 elif [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then

@@ -1,11 +1,17 @@
 # 验收清单（M1–M5）
 
-> 给"明早的你"：按下面的步骤 5 分钟完成验收。构建时已注入你的 ZHIPU_API_KEY，**App 开箱即走真实识别**；没有 key 时自动降级 Mock 模式（带 [示例] 徽标）。
+> 构建时已注入你的 ZHIPU_API_KEY，**App 开箱即走真实识别**；没有 key 时自动降级 Mock 模式（带 [示例] 徽标）。
+
+## 📱 Android 12 兼容性修复记录（2026-08-25，已在 API 31 模拟器实测通过）
+
+1. **相机运行时权限**：Android 12+ 上 `camera` 插件不会自动弹权限框，缺失直接崩溃。已加 `permission_handler`：进入拍照页先请求权限，被拒时显示"去系统设置开启"入口。
+2. **release 包 R8 混淆崩溃**：ONNX Runtime 依赖 JNI 按类名反射查找，R8 改名后 `OrtSession.run` 直接 native abort。已加 `app/android/app/proguard-rules.pro` keep 规则。
+3. **模拟器实测**（Android 12 / API 31 / arm64）：主界面 → 拍一张 → 权限弹窗 → 相机预览 → 快门拍照 → 抠图 + 真实 GLM 识别（识别出 `house` + 中/日/韩/西译名 + 例句）→ 存入贴纸墙（"今天 · 1 个 · house"），全程无崩溃。
 
 ## 0. 安装 APK（1 分钟）
 
 ```bash
-# APK 位置（昨晚构建产物）
+# APK 位置
 # 推荐：release/arm64 精简包（~230MB，AOT 优化，装机快）
 ls app/build/app/outputs/flutter-apk/app-release.apk
 # 开发用：debug 全架构包（~1.4GB，含调试符号）

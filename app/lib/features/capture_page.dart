@@ -4,6 +4,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../core/app_db.dart';
 import 'process_page.dart';
@@ -33,6 +34,17 @@ class _CapturePageState extends ConsumerState<CapturePage>
 
   Future<void> _initCamera() async {
     try {
+      // Android 12+ 必须显式请求运行时权限（camera 插件不会自动弹框，缺失会直接崩溃）
+      var status = await Permission.camera.status;
+      if (!status.isGranted) {
+        status = await Permission.camera.request();
+      }
+      if (!status.isGranted) {
+        setState(() => _cameraError = status.isPermanentlyDenied
+            ? '相机权限被永久拒绝，请到系统设置里允许'
+            : '需要相机权限才能拍照');
+        return;
+      }
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
         setState(() => _cameraError = '未检测到相机');
@@ -51,6 +63,7 @@ class _CapturePageState extends ConsumerState<CapturePage>
       setState(() {
         _controller = c;
         _ready = true;
+        _cameraError = null;
       });
     } catch (e) {
       setState(() => _cameraError = '相机不可用：$e');
@@ -133,9 +146,26 @@ class _CapturePageState extends ConsumerState<CapturePage>
         : Container(
             color: Colors.black87,
             child: Center(
-              child: Text(
-                _cameraError ?? '相机启动中…',
-                style: const TextStyle(color: Colors.white),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Text(
+                      _cameraError ?? '相机启动中…',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+                  if (_cameraError != null &&
+                      _cameraError!.contains('系统设置')) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: () => openAppSettings(),
+                      child: const Text('去系统设置开启'),
+                    ),
+                  ],
+                ],
               ),
             ),
           );
@@ -169,38 +199,45 @@ class _CapturePageState extends ConsumerState<CapturePage>
               ),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 28),
-            color: Colors.black,
-            child: Column(
-              children: [
-                const Text(
-                  '对准一个物体，拍一张 📸',
-                  style: TextStyle(color: Colors.white70, fontSize: 15),
-                ),
-                const SizedBox(height: 16),
-                GestureDetector(
-                  onTap: _shooting ? null : _takePicture,
-                  child: Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 4),
-                    ),
-                    child: Center(
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              color: Colors.black,
+              child: Column(
+                children: [
+                  const Text(
+                    '对准一个物体，拍一张 📸',
+                    style: TextStyle(color: Colors.white70, fontSize: 15),
+                  ),
+                  const SizedBox(height: 16),
+                  Semantics(
+                    label: '拍照快门',
+                    button: true,
+                    child: GestureDetector(
+                      onTap: _shooting ? null : _takePicture,
                       child: Container(
-                        width: 56,
-                        height: 56,
-                        decoration: const BoxDecoration(
+                        width: 72,
+                        height: 72,
+                        decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Colors.white,
+                          border: Border.all(color: Colors.white, width: 4),
+                        ),
+                        child: Center(
+                          child: Container(
+                            width: 56,
+                            height: 56,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
