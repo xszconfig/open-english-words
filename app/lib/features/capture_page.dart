@@ -10,6 +10,19 @@ import '../core/app_db.dart';
 import '../core/orientation.dart';
 import 'process_page.dart';
 
+/// 双指缩放的目标倍率（纯函数，便于测试）。
+double clampZoomLevel({
+  required double base,
+  required double scale,
+  required double minZoom,
+  required double maxZoom,
+}) {
+  final next = base * scale;
+  if (next < minZoom) return minZoom;
+  if (next > maxZoom) return maxZoom;
+  return next;
+}
+
 /// 拍照页：相机 + 相册选图。拍完存盘并进入处理页。
 class CapturePage extends ConsumerStatefulWidget {
   const CapturePage({super.key});
@@ -24,6 +37,10 @@ class _CapturePageState extends ConsumerState<CapturePage>
   bool _ready = false;
   bool _shooting = false;
   String? _cameraError;
+  double _zoomLevel = 1.0;
+  double _zoomBase = 1.0;
+  double _minZoom = 1.0;
+  double _maxZoom = 1.0;
   final _picker = ImagePicker();
 
   @override
@@ -61,10 +78,25 @@ class _CapturePageState extends ConsumerState<CapturePage>
         await c.dispose();
         return;
       }
+      // 读取变焦范围（部分设备是固定焦距，min==max）
+      var minZ = 1.0;
+      var maxZ = 1.0;
+      try {
+        minZ = await c.getMinZoomLevel();
+        maxZ = await c.getMaxZoomLevel();
+      } catch (_) {}
+      if (!mounted) {
+        await c.dispose();
+        return;
+      }
       setState(() {
         _controller = c;
         _ready = true;
         _cameraError = null;
+        _minZoom = minZ;
+        _maxZoom = maxZ;
+        _zoomLevel = minZ;
+        _zoomBase = minZ;
       });
     } catch (e) {
       setState(() => _cameraError = '相机不可用：$e');
@@ -197,19 +229,71 @@ class _CapturePageState extends ConsumerState<CapturePage>
             child: _ready && _controller != null
                 ? Builder(
                     builder: (context) {
-                      // 全屏沉浸式预览：cover 裁剪填满可视区域（拍照仍是完整画面）
-                      final ps = _controller!.value.previewSize;
-                      return Center(
-                        child: SizedBox.expand(
-                          child: FittedBox(
-                            fit: BoxFit.cover,
-                            clipBehavior: Clip.hardEdge,
-                            child: SizedBox(
-                              width: ps?.height ?? 1080,
-                              height: ps?.width ?? 1920,
-                              child: preview,
+                      final c = _controller!;
+                      final ps = c.value.previewSize;
+                      final minZ = _minZoom;
+                      final maxZ = _maxZoom;
+                      final zoomable = maxZ - minZ > 0.05;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        // 双指缩放
+                        onScaleStart: (_) => _zoomBase = _zoomLevel,
+                        onScaleUpdate: zoomable
+                            ? (details) {
+                                final next = clampZoomLevel(
+                                  base: _zoomBase,
+                                  scale: details.scale,
+                                  minZoom: minZ,
+                                  maxZoom: maxZ,
+                                );
+                                if ((next - _zoomLevel).abs() < 0.01) return;
+                                setState(() => _zoomLevel = next);
+                                c.setZoomLevel(next).catchError((_) {});
+                              }
+                            : null,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Center(
+                              child: SizedBox.expand(
+                                child: FittedBox(
+                                  fit: BoxFit.cover,
+                                  clipBehavior: Clip.hardEdge,
+                                  child: SizedBox(
+                                    width: ps?.height ?? 1080,
+                                    height: ps?.width ?? 1920,
+                                    child: preview,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                            // 变焦指示
+                            if (zoomable &&
+                                _zoomLevel > minZ + 0.05)
+                              Positioned(
+                                top: 14,
+                                left: 0,
+                                right: 0,
+                                child: Center(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black
+                                          .withValues(alpha: 0.55),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      '${_zoomLevel.toStringAsFixed(1)}×',
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       );
                     },
