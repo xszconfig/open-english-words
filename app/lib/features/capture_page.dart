@@ -3,11 +3,11 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/app_db.dart';
+import '../core/orientation.dart';
 import 'process_page.dart';
 
 /// 拍照页：相机 + 相册选图。拍完存盘并进入处理页。
@@ -90,13 +90,16 @@ class _CapturePageState extends ConsumerState<CapturePage>
     super.dispose();
   }
 
-  Future<void> _onPhoto(String path, {String ext = 'jpg'}) async {
+  Future<void> _onPhoto(String path,
+      {String ext = 'jpg', bool? deviceIsLandscape}) async {
     if (_shooting) return;
     setState(() => _shooting = true);
     try {
       final dest = await AppDb.instance.newPhotoPath(ext);
       await File(path).copy(dest);
-      await _fixOrientation(dest); // 横拍照片：按 EXIF 转正，贴纸墙才不歪
+      // 方向归一化：EXIF 转正 + 拍照时的设备横竖屏状态兜底
+      await normalizePhotoOrientation(dest,
+          deviceIsLandscape: deviceIsLandscape);
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => ProcessPage(photoPath: dest),
@@ -111,28 +114,15 @@ class _CapturePageState extends ConsumerState<CapturePage>
     }
   }
 
-  /// 按 EXIF Orientation 把照片转正（相机横拍时 JPEG 自带旋转标记，
-  /// 不处理会导致贴纸墙/抠图全部竖着显示）。
-  Future<void> _fixOrientation(String path) async {
-    try {
-      final bytes = await File(path).readAsBytes();
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null) return;
-      final baked = img.bakeOrientation(decoded);
-      if (!identical(baked, decoded)) {
-        await File(path).writeAsBytes(img.encodeJpg(baked, quality: 92));
-      }
-    } catch (_) {
-      // 归一化失败不影响主流程
-    }
-  }
-
   Future<void> _takePicture() async {
     final c = _controller;
     if (c == null || !c.value.isInitialized || _shooting) return;
     try {
+      // 拍照瞬间的界面横竖屏状态（与用户所见一致，不依赖 EXIF）
+      final isLandscape =
+          MediaQuery.of(context).orientation == Orientation.landscape;
       final x = await c.takePicture();
-      await _onPhoto(x.path);
+      await _onPhoto(x.path, deviceIsLandscape: isLandscape);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -145,7 +135,9 @@ class _CapturePageState extends ConsumerState<CapturePage>
     try {
       // 不带 maxWidth/quality：保留原始文件与 EXIF，方向归一化统一在 _onPhoto 做
       final x = await _picker.pickImage(source: ImageSource.gallery);
-      if (x != null) await _onPhoto(x.path, ext: 'jpg');
+      if (x != null) {
+        await _onPhoto(x.path, ext: 'jpg'); // 相册场景无设备状态，仅 EXIF
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
