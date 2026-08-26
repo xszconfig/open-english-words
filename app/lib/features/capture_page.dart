@@ -187,17 +187,27 @@ class _CapturePageState extends ConsumerState<CapturePage>
       body: Column(
         children: [
           Expanded(
-            child: Center(
-              child: AspectRatio(
-                aspectRatio: _ready
-                    ? _controller!.value.aspectRatio
-                    : 3 / 4,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: preview,
-                ),
-              ),
-            ),
+            child: _ready && _controller != null
+                ? Builder(
+                    builder: (context) {
+                      // 全屏沉浸式预览：cover 裁剪填满可视区域（拍照仍是完整画面）
+                      final ps = _controller!.value.previewSize;
+                      return Center(
+                        child: SizedBox.expand(
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            clipBehavior: Clip.hardEdge,
+                            child: SizedBox(
+                              width: ps?.height ?? 1080,
+                              height: ps?.width ?? 1920,
+                              child: preview,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                : preview,
           ),
           SafeArea(
             top: false,

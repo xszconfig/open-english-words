@@ -33,7 +33,7 @@ fi
 
 BUILDDIR="${TMPDIR:-/tmp}/oew_build"
 rm -rf "$BUILDDIR" && mkdir -p "$BUILDDIR"
-rsync -a --exclude build --exclude .dart_tool --exclude android/.gradle-tmp app/ "$BUILDDIR/"
+rsync -a --exclude build --exclude .dart_tool --exclude android/.gradle-tmp "$ROOT/app/" "$BUILDDIR/"
 mkdir -p "$BUILDDIR/android/.gradle-tmp"
 cd "$BUILDDIR"
 flutter pub get > /dev/null 2>&1
