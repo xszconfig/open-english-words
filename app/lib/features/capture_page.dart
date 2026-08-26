@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -95,6 +96,7 @@ class _CapturePageState extends ConsumerState<CapturePage>
     try {
       final dest = await AppDb.instance.newPhotoPath(ext);
       await File(path).copy(dest);
+      await _fixOrientation(dest); // 横拍照片：按 EXIF 转正，贴纸墙才不歪
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => ProcessPage(photoPath: dest),
@@ -106,6 +108,22 @@ class _CapturePageState extends ConsumerState<CapturePage>
       }
     } finally {
       if (mounted) setState(() => _shooting = false);
+    }
+  }
+
+  /// 按 EXIF Orientation 把照片转正（相机横拍时 JPEG 自带旋转标记，
+  /// 不处理会导致贴纸墙/抠图全部竖着显示）。
+  Future<void> _fixOrientation(String path) async {
+    try {
+      final bytes = await File(path).readAsBytes();
+      final decoded = img.decodeImage(bytes);
+      if (decoded == null) return;
+      final baked = img.bakeOrientation(decoded);
+      if (!identical(baked, decoded)) {
+        await File(path).writeAsBytes(img.encodeJpg(baked, quality: 92));
+      }
+    } catch (_) {
+      // 归一化失败不影响主流程
     }
   }
 
@@ -125,11 +143,8 @@ class _CapturePageState extends ConsumerState<CapturePage>
 
   Future<void> _pickFromGallery() async {
     try {
-      final x = await _picker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 2048,
-        imageQuality: 90,
-      );
+      // 不带 maxWidth/quality：保留原始文件与 EXIF，方向归一化统一在 _onPhoto 做
+      final x = await _picker.pickImage(source: ImageSource.gallery);
       if (x != null) await _onPhoto(x.path, ext: 'jpg');
     } catch (e) {
       if (mounted) {
