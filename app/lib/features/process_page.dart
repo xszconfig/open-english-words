@@ -41,9 +41,12 @@ class _ProcessPageState extends ConsumerState<ProcessPage>
   @override
   void initState() {
     super.initState();
+    // WIND_DURATION_MS 仅供测试取证用（--dart-define 加长动画便于截图），
+    // 正式包不传，默认 1400ms。
+    const windMs = int.fromEnvironment('WIND_DURATION_MS', defaultValue: 1400);
     _wind = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: Duration(milliseconds: windMs),
     );
     _run();
   }
