@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
 import '../core/app_db.dart';
 import '../core/models.dart';
@@ -26,7 +25,10 @@ class WallPage extends ConsumerStatefulWidget {
     final diff = today.difference(that).inDays;
     if (diff == 0) return '今天';
     if (diff == 1) return '昨天';
-    return DateFormat('M月d日 EEEE', 'zh_CN').format(that);
+    // 注意：不要用 intl DateFormat('M月d日 EEEE', 'zh_CN')——
+    // 中文 locale 数据未初始化时会抛异常，release 版直接白屏（历史事故）。
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    return '${that.month}月${that.day}日 周${weekdays[that.weekday - 1]}';
   }
 
   @override
@@ -43,35 +45,42 @@ class _WallPageState extends ConsumerState<WallPage> {
   }
 
   /// 每日测验提醒：每天 20:00 后、当天未完成测验且未提示过 → 弹一次半屏弹窗。
+  /// 全程 try/catch：提醒逻辑绝不允许影响贴纸墙主界面。
   Future<void> _maybeDailyQuiz() async {
     if (_dailyChecked) return;
     _dailyChecked = true;
-    final now = DateTime.now();
-    final words = ref.read(wordsProvider);
-    final promptDate = await AppDb.instance.getSetting('last_quiz_prompt_date');
-    final daily = await queryDailyRecords();
-    final todayKey = quizDateKey(now);
-    final completedToday = daily.any((r) => r.date == todayKey);
-    final count = int.tryParse(
-            await AppDb.instance.getSetting('quiz_count') ?? '5') ??
-        5;
+    try {
+      final now = DateTime.now();
+      final words = ref.read(wordsProvider);
+      final promptDate =
+          await AppDb.instance.getSetting('last_quiz_prompt_date');
+      final daily = await queryDailyRecords();
+      final todayKey = quizDateKey(now);
+      final completedToday = daily.any((r) => r.date == todayKey);
+      final count = int.tryParse(
+              await AppDb.instance.getSetting('quiz_count') ?? '5') ??
+          5;
 
-    if (!isDailyQuizDue(
-      now: now,
-      completedToday: completedToday,
-      promptedToday: promptDate == todayKey,
-      wordCount: words.length,
-    )) {
-      return;
-    }
-    // 当天只提示一次
-    await AppDb.instance.setSetting('last_quiz_prompt_date', todayKey);
-    if (!mounted) return;
-    final start = await showDailyQuizSheet(context, words: words, count: count);
-    if (start == true && mounted) {
-      await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => QuizPage(words: words, count: count),
-      ));
+      if (!isDailyQuizDue(
+        now: now,
+        completedToday: completedToday,
+        promptedToday: promptDate == todayKey,
+        wordCount: words.length,
+      )) {
+        return;
+      }
+      // 当天只提示一次
+      await AppDb.instance.setSetting('last_quiz_prompt_date', todayKey);
+      if (!mounted) return;
+      final start =
+          await showDailyQuizSheet(context, words: words, count: count);
+      if (start == true && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => QuizPage(words: words, count: count),
+        ));
+      }
+    } catch (_) {
+      // 提醒失败不影响主界面
     }
   }
 
