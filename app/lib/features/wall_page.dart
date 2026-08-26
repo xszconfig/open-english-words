@@ -9,6 +9,7 @@ import '../core/models.dart';
 import '../core/quiz.dart';
 import '../core/state.dart';
 import 'capture_page.dart';
+import 'quiz_calendar_page.dart';
 import 'quiz_history_page.dart';
 import 'quiz_page.dart';
 import 'result_page.dart';
@@ -33,32 +34,45 @@ class WallPage extends ConsumerStatefulWidget {
 }
 
 class _WallPageState extends ConsumerState<WallPage> {
-  bool _weeklyChecked = false;
+  bool _dailyChecked = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeWeeklyQuiz());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeDailyQuiz());
   }
 
-  /// 每周测验：打开 App 时若到期且单词足够，弹测验入口。
-  Future<void> _maybeWeeklyQuiz() async {
-    if (_weeklyChecked) return;
-    _weeklyChecked = true;
+  /// 每日测验提醒：每天 20:00 后、当天未完成测验且未提示过 → 弹一次半屏弹窗。
+  Future<void> _maybeDailyQuiz() async {
+    if (_dailyChecked) return;
+    _dailyChecked = true;
+    final now = DateTime.now();
     final words = ref.read(wordsProvider);
-    final last = await AppDb.instance.getSetting('last_quiz_prompt_at');
+    final promptDate = await AppDb.instance.getSetting('last_quiz_prompt_date');
+    final daily = await queryDailyRecords();
+    final todayKey = quizDateKey(now);
+    final completedToday = daily.any((r) => r.date == todayKey);
     final count = int.tryParse(
             await AppDb.instance.getSetting('quiz_count') ?? '5') ??
         5;
-    if (!isWeeklyQuizDue(
-        lastPromptAtIso: last, now: DateTime.now(), wordCount: words.length)) {
+
+    if (!isDailyQuizDue(
+      now: now,
+      completedToday: completedToday,
+      promptedToday: promptDate == todayKey,
+      wordCount: words.length,
+    )) {
       return;
     }
-    // 无论开始与否，本周不再自动弹
-    await AppDb.instance
-        .setSetting('last_quiz_prompt_at', DateTime.now().toIso8601String());
+    // 当天只提示一次
+    await AppDb.instance.setSetting('last_quiz_prompt_date', todayKey);
     if (!mounted) return;
-    await showWeeklyQuizDialog(context, words: words, count: count);
+    final start = await showDailyQuizSheet(context, words: words, count: count);
+    if (start == true && mounted) {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => QuizPage(words: words, count: count),
+      ));
+    }
   }
 
   Future<int> _quizCount() async {
@@ -104,6 +118,12 @@ class _WallPageState extends ConsumerState<WallPage> {
             tooltip: '单词测验',
             icon: const Icon(Icons.emoji_events_outlined),
             onPressed: _startQuiz,
+          ),
+          IconButton(
+            tooltip: '测验成绩日历',
+            icon: const Icon(Icons.calendar_month_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const QuizCalendarPage())),
           ),
           IconButton(
             tooltip: '测验记录',

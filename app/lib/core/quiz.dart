@@ -70,6 +70,69 @@ class QuizRecord {
   }
 }
 
+/// 成绩三档（红黄绿）
+enum QuizGrade { red, yellow, green }
+
+/// 正确率分档：绿=≥80%（最好）、黄=50%~79%（中等）、红=<50%（最差）
+QuizGrade quizGradeOf(double percent) {
+  if (percent >= 80) return QuizGrade.green;
+  if (percent >= 50) return QuizGrade.yellow;
+  return QuizGrade.red;
+}
+
+String quizGradeLabel(QuizGrade g) => switch (g) {
+      QuizGrade.green => '优',
+      QuizGrade.yellow => '良',
+      QuizGrade.red => '待加油',
+    };
+
+/// 日期键 YYYY-MM-DD
+String quizDateKey(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// 每天的（最好）测验成绩
+class DailyQuizRecord {
+  final String date;
+  final int bestScore;
+  final int bestTotal;
+  final DateTime updatedAt;
+
+  const DailyQuizRecord({
+    required this.date,
+    required this.bestScore,
+    required this.bestTotal,
+    required this.updatedAt,
+  });
+
+  double get percent => bestTotal <= 0 ? 0 : bestScore / bestTotal * 100;
+  QuizGrade get grade => quizGradeOf(percent);
+  DateTime get dateTime => DateTime.parse('${date}T00:00:00');
+
+  factory DailyQuizRecord.fromMap(Map<String, dynamic> m) => DailyQuizRecord(
+        date: m['date'] as String,
+        bestScore: m['best_score'] as int,
+        bestTotal: m['best_total'] as int,
+        updatedAt: DateTime.parse(m['updated_at'] as String),
+      );
+}
+
+/// 每日测验提醒是否到期（纯函数，便于测试）。
+///
+/// 规则：每天 [remindHour] 点（默认 20:00）后、当天尚未完成测验、
+/// 当天尚未提示过、且单词足够时，提示一次。
+bool isDailyQuizDue({
+  required DateTime now,
+  required bool completedToday,
+  required bool promptedToday,
+  required int wordCount,
+  int minWords = 5,
+  int remindHour = 20,
+}) {
+  if (wordCount < minWords) return false;
+  if (completedToday || promptedToday) return false;
+  return now.hour >= remindHour;
+}
+
 /// 每周测验是否到期（纯函数，便于测试）。
 ///
 /// [lastPromptAtIso]：上次弹出/完成测验的时间（ISO8601，可为空）；
@@ -202,4 +265,55 @@ Future<List<QuizRecord>> queryQuizRecords() async {
   final d = await AppDb.instance.db;
   final rows = await d.query('quiz_records', orderBy: 'created_at DESC');
   return rows.map(QuizRecord.fromMap).toList();
+}
+
+/// 某一天的测验次数
+Future<int> countQuizRecordsOn(String dateKey) async {
+  final d = await AppDb.instance.db;
+  final all = await d.query('quiz_records');
+  return all.where((m) {
+    final t = DateTime.parse(m['created_at'] as String);
+    return quizDateKey(t) == dateKey;
+  }).length;
+}
+
+/// 保存当天最好成绩：同一天可多次测验，只保留正确率最高的一次。
+Future<void> upsertDailyBest({required int score, required int total}) async {
+  final d = await AppDb.instance.db;
+  final now = DateTime.now();
+  final key = quizDateKey(now);
+  final percent = total <= 0 ? 0.0 : score / total;
+
+  final rows =
+      await d.query('quiz_daily', where: 'date = ?', whereArgs: [key]);
+  if (rows.isEmpty) {
+    await d.insert('quiz_daily', {
+      'date': key,
+      'best_score': score,
+      'best_total': total,
+      'updated_at': now.toIso8601String(),
+    });
+    return;
+  }
+  final cur = DailyQuizRecord.fromMap(rows.first);
+  final curFraction = cur.bestTotal <= 0 ? 0.0 : cur.bestScore / cur.bestTotal;
+  if (percent > curFraction) {
+    await d.update(
+      'quiz_daily',
+      {
+        'best_score': score,
+        'best_total': total,
+        'updated_at': now.toIso8601String(),
+      },
+      where: 'date = ?',
+      whereArgs: [key],
+    );
+  }
+}
+
+/// 每日最好成绩列表（按日期倒序）
+Future<List<DailyQuizRecord>> queryDailyRecords() async {
+  final d = await AppDb.instance.db;
+  final rows = await d.query('quiz_daily', orderBy: 'date DESC');
+  return rows.map(DailyQuizRecord.fromMap).toList();
 }

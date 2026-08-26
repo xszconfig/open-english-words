@@ -29,7 +29,7 @@ class AppDb {
     final dir = await baseDir();
     _db = await openDatabase(
       p.join(dir, 'words.db'),
-      version: 2,
+      version: 3,
       onCreate: (db, v) async {
         await db.execute('''
 CREATE TABLE words (
@@ -57,6 +57,13 @@ CREATE TABLE quiz_records (
   total INTEGER NOT NULL,
   created_at TEXT NOT NULL
 )''');
+        await db.execute('''
+CREATE TABLE quiz_daily (
+  date TEXT PRIMARY KEY,
+  best_score INTEGER NOT NULL,
+  best_total INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+)''');
       },
       onUpgrade: (db, oldV, newV) async {
         if (oldV < 2) {
@@ -67,6 +74,43 @@ CREATE TABLE quiz_records (
   total INTEGER NOT NULL,
   created_at TEXT NOT NULL
 )''');
+        }
+        if (oldV < 3) {
+          await db.execute('''
+CREATE TABLE quiz_daily (
+  date TEXT PRIMARY KEY,
+  best_score INTEGER NOT NULL,
+  best_total INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+)''');
+          // 旧数据迁移：把历史每次测验聚合成每天最好成绩
+          final rows = await db.query('quiz_records');
+          final best = <String, Map<String, Object?>>{};
+          for (final r in rows) {
+            final created = DateTime.parse(r['created_at'] as String);
+            final key =
+                '${created.year}-${created.month.toString().padLeft(2, '0')}-${created.day.toString().padLeft(2, '0')}';
+            final score = r['score'] as int;
+            final total = r['total'] as int;
+            final cur = best[key];
+            if (cur == null ||
+                (cur['best_total'] as int) <= 0 ||
+                score / total > (cur['best_score'] as int) / (cur['best_total'] as int)) {
+              best[key] = {
+                'best_score': score,
+                'best_total': total,
+                'updated_at': r['created_at'],
+              };
+            }
+          }
+          for (final e in best.entries) {
+            await db.insert('quiz_daily', {
+              'date': e.key,
+              'best_score': e.value['best_score'],
+              'best_total': e.value['best_total'],
+              'updated_at': e.value['updated_at'],
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
         }
       },
     );

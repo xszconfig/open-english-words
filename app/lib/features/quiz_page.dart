@@ -81,6 +81,8 @@ class _QuizPageState extends ConsumerState<QuizPage> {
     if (_recorded) return;
     _recorded = true;
     await insertQuizRecord(score: _score, total: _questions.length);
+    // 一天可多次测验：保存当天最好成绩
+    await upsertDailyBest(score: _score, total: _questions.length);
   }
 
   Future<bool> _confirmExit() async {
@@ -364,45 +366,54 @@ class _OptionTile extends StatelessWidget {
   }
 }
 
-/// 每周测验入口弹窗（一打开就出现）。[words] 为贴纸墙当前词条。
-Future<void> showWeeklyQuizDialog(
+/// 每日测验提醒：半屏弹窗（每天 20:00 后、当天未完成时提示一次）。
+/// [words] 为贴纸墙当前词条。返回 true 表示用户点了"开始测验"。
+Future<bool?> showDailyQuizSheet(
   BuildContext context, {
   required List<WordEntry> words,
   required int count,
-}) async {
-  final start = await showDialog<bool>(
+}) {
+  return showModalBottomSheet<bool>(
     context: context,
-    barrierDismissible: false,
-    builder: (ctx) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      title: const Text('本周单词测验 🌟'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('🎆', style: TextStyle(fontSize: 48)),
-          const SizedBox(height: 8),
-          Text(
-            '从你的贴纸墙里随机抽 $count 个单词，\n猜对就放烟花！',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.grey.shade700, height: 1.5),
-          ),
-        ],
+    isDismissible: true,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('🎆', style: TextStyle(fontSize: 56)),
+            const SizedBox(height: 8),
+            const Text('今日单词测验',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 12),
+            Text(
+              '每天 20:00 提醒你巩固单词。\n今天的测验还没完成，来一场吧：'
+              '从贴纸墙随机抽 $count 个词，猜对就放烟花！',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: Colors.grey.shade700, height: 1.6, fontSize: 14),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                icon: const Icon(Icons.rocket_launch_outlined),
+                label: const Text('开始测验'),
+                onPressed: () => Navigator.of(ctx).pop(true),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('取消'),
+            ),
+          ],
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: const Text('下次再说'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: const Text('开始测验 🚀'),
-        ),
-      ],
     ),
   );
-  if (start == true && context.mounted) {
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => QuizPage(words: words, count: count),
-    ));
-  }
 }

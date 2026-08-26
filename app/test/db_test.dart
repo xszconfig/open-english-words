@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openenglish_words/core/app_db.dart';
 import 'package:openenglish_words/core/models.dart';
+import 'package:openenglish_words/core/quiz.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -60,5 +61,31 @@ void main() {
     await db.setSetting('glm_model', 'glm-4v-flash'); // 覆盖
     expect(await db.getSetting('glm_model'), 'glm-4v-flash');
     expect(await db.getSetting('langs'), isNull);
+  });
+
+  test('每日最好成绩：多次测验只保留最高分', () async {
+    // 第一次 3/5 = 60%
+    await upsertDailyBest(score: 3, total: 5);
+    var daily = await queryDailyRecords();
+    expect(daily.single.bestScore, 3);
+
+    // 第二次 4/5 = 80% → 覆盖
+    await upsertDailyBest(score: 4, total: 5);
+    daily = await queryDailyRecords();
+    expect(daily.single.bestScore, 4);
+
+    // 第三次 2/5 = 40% → 不覆盖
+    await upsertDailyBest(score: 2, total: 5);
+    daily = await queryDailyRecords();
+    expect(daily.single.bestScore, 4);
+    expect(daily.single.bestTotal, 5);
+    expect(daily.single.grade, QuizGrade.green);
+  });
+
+  test('测验次数按天统计', () async {
+    await insertQuizRecord(score: 3, total: 5);
+    await insertQuizRecord(score: 4, total: 5);
+    final key = quizDateKey(DateTime.now());
+    expect(await countQuizRecordsOn(key), 2);
   });
 }
