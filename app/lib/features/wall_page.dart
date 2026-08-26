@@ -4,14 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../core/app_db.dart';
 import '../core/models.dart';
+import '../core/quiz.dart';
 import '../core/state.dart';
 import 'capture_page.dart';
+import 'quiz_history_page.dart';
+import 'quiz_page.dart';
 import 'result_page.dart';
 import 'settings_page.dart';
 
 /// 贴纸墙：按日期分组的贴纸网格。
-class WallPage extends ConsumerWidget {
+class WallPage extends ConsumerStatefulWidget {
   const WallPage({super.key});
 
   static String dayLabel(DateTime d) {
@@ -25,7 +29,60 @@ class WallPage extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<WallPage> createState() => _WallPageState();
+}
+
+class _WallPageState extends ConsumerState<WallPage> {
+  bool _weeklyChecked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeWeeklyQuiz());
+  }
+
+  /// 每周测验：打开 App 时若到期且单词足够，弹测验入口。
+  Future<void> _maybeWeeklyQuiz() async {
+    if (_weeklyChecked) return;
+    _weeklyChecked = true;
+    final words = ref.read(wordsProvider);
+    final last = await AppDb.instance.getSetting('last_quiz_prompt_at');
+    final count = int.tryParse(
+            await AppDb.instance.getSetting('quiz_count') ?? '5') ??
+        5;
+    if (!isWeeklyQuizDue(
+        lastPromptAtIso: last, now: DateTime.now(), wordCount: words.length)) {
+      return;
+    }
+    // 无论开始与否，本周不再自动弹
+    await AppDb.instance
+        .setSetting('last_quiz_prompt_at', DateTime.now().toIso8601String());
+    if (!mounted) return;
+    await showWeeklyQuizDialog(context, words: words, count: count);
+  }
+
+  Future<int> _quizCount() async {
+    return int.tryParse(
+            await AppDb.instance.getSetting('quiz_count') ?? '5') ??
+        5;
+  }
+
+  Future<void> _startQuiz() async {
+    final words = ref.read(wordsProvider);
+    if (words.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('贴纸墙的单词还不够，先去拍几张吧 📸')));
+      return;
+    }
+    final count = await _quizCount();
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => QuizPage(words: words, count: count),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final words = ref.watch(wordsProvider);
 
     // 按日期分组（保持插入序）
@@ -43,6 +100,17 @@ class WallPage extends ConsumerWidget {
         title: const Text('我的贴纸墙',
             style: TextStyle(fontWeight: FontWeight.w700)),
         actions: [
+          IconButton(
+            tooltip: '单词测验',
+            icon: const Icon(Icons.emoji_events_outlined),
+            onPressed: _startQuiz,
+          ),
+          IconButton(
+            tooltip: '测验记录',
+            icon: const Icon(Icons.insights_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const QuizHistoryPage())),
+          ),
           IconButton(
             tooltip: '设置',
             icon: const Icon(Icons.tune),
@@ -70,7 +138,7 @@ class WallPage extends ConsumerWidget {
                       padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                       child: Row(
                         children: [
-                          Text(dayLabel(day),
+                          Text(WallPage.dayLabel(day),
                               style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w700)),

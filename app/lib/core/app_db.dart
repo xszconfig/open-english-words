@@ -29,7 +29,7 @@ class AppDb {
     final dir = await baseDir();
     _db = await openDatabase(
       p.join(dir, 'words.db'),
-      version: 1,
+      version: 2,
       onCreate: (db, v) async {
         await db.execute('''
 CREATE TABLE words (
@@ -50,6 +50,24 @@ CREATE TABLE settings (
   key TEXT PRIMARY KEY,
   value TEXT
 )''');
+        await db.execute('''
+CREATE TABLE quiz_records (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  score INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+)''');
+      },
+      onUpgrade: (db, oldV, newV) async {
+        if (oldV < 2) {
+          await db.execute('''
+CREATE TABLE quiz_records (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  score INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+)''');
+        }
       },
     );
     return _db!;

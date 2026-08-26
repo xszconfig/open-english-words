@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/app_db.dart';
 import '../core/config.dart';
 import '../core/state.dart';
 
@@ -14,12 +15,21 @@ class SettingsPage extends ConsumerStatefulWidget {
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   late final TextEditingController _keyCtrl;
+  int quizCount = 5;
 
   @override
   void initState() {
     super.initState();
     _keyCtrl = TextEditingController(
         text: ref.read(settingsProvider).apiKey);
+    _loadQuizCount();
+  }
+
+  Future<void> _loadQuizCount() async {
+    final v = int.tryParse(
+            await AppDb.instance.getSetting('quiz_count') ?? '5') ??
+        5;
+    if (mounted) setState(() => quizCount = v);
   }
 
   @override
@@ -120,6 +130,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ),
             ],
+          ),
+
+          _section('单词测验'),
+          SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 5, label: Text('每次 5 题')),
+              ButtonSegment(value: 10, label: Text('每次 10 题')),
+            ],
+            selected: {quizCount},
+            onSelectionChanged: (v) async {
+              setState(() => quizCount = v.first);
+              await AppDb.instance.setSetting('quiz_count', '${v.first}');
+            },
           ),
 
           _section('关于'),
