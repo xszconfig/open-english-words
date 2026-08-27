@@ -7,6 +7,7 @@ import '../core/fireworks.dart';
 import '../core/models.dart';
 import '../core/quiz.dart';
 import '../core/state.dart';
+import '../core/trophy_spotlight.dart';
 
 /// 单词测验页：从贴纸墙随机抽词，多种题型，猜对放烟花。
 class QuizPage extends ConsumerStatefulWidget {
@@ -305,7 +306,12 @@ class _QuizPageState extends ConsumerState<QuizPage> {
             ),
           ],
         ),
-        if (percent >= 80)
+        if (percent >= 100)
+          TrophySpotlightOverlay(
+            onDone: () => Navigator.of(context).pop(),
+            caption: '🎆 满分！你是单词小天才！点一下收工',
+          )
+        else if (percent >= 80)
           FireworksOverlay(
             onDone: () => Navigator.of(context).pop(),
             caption: '🎆 $msg 点一下收工',
