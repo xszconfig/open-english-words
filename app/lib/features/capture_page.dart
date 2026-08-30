@@ -23,6 +23,21 @@ double clampZoomLevel({
   return next;
 }
 
+/// 闪光灯模式循环（纯函数，便于测试）：自动 → 常亮 → 关闭 → 自动。
+FlashMode nextFlashMode(FlashMode current) => switch (current) {
+      FlashMode.auto => FlashMode.torch,
+      FlashMode.torch => FlashMode.off,
+      _ => FlashMode.auto,
+    };
+
+/// 闪光灯模式的中文标签。
+String flashModeLabel(FlashMode mode) => switch (mode) {
+      FlashMode.auto => '自动闪光',
+      FlashMode.torch => '常亮',
+      FlashMode.off => '关闭',
+      _ => '自动闪光',
+    };
+
 /// 拍照页：相机 + 相册选图。拍完存盘并进入处理页。
 class CapturePage extends ConsumerStatefulWidget {
   const CapturePage({super.key});
@@ -41,6 +56,7 @@ class _CapturePageState extends ConsumerState<CapturePage>
   double _zoomBase = 1.0;
   double _minZoom = 1.0;
   double _maxZoom = 1.0;
+  FlashMode _flashMode = FlashMode.auto; // 默认自动闪光（暗才闪）
   final _picker = ImagePicker();
 
   @override
@@ -98,8 +114,28 @@ class _CapturePageState extends ConsumerState<CapturePage>
         _zoomLevel = minZ;
         _zoomBase = minZ;
       });
+      // 应用默认闪光模式（自动：画面暗时拍照才闪）
+      try {
+        await c.setFlashMode(_flashMode);
+      } catch (_) {}
     } catch (e) {
       setState(() => _cameraError = '相机不可用：$e');
+    }
+  }
+
+  /// 循环切换闪光灯：自动 → 常亮 → 关闭 → 自动
+  Future<void> _cycleFlash() async {
+    final c = _controller;
+    if (c == null || !c.value.isInitialized) return;
+    final next = nextFlashMode(_flashMode);
+    try {
+      await c.setFlashMode(next);
+      if (mounted) setState(() => _flashMode = next);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('闪光灯不可用')));
+      }
     }
   }
 
@@ -216,6 +252,15 @@ class _CapturePageState extends ConsumerState<CapturePage>
         foregroundColor: Colors.white,
         title: const Text('拍照'),
         actions: [
+          IconButton(
+            tooltip: '闪光灯：${flashModeLabel(_flashMode)}（点击切换）',
+            icon: Icon(switch (_flashMode) {
+              FlashMode.auto => Icons.flash_auto,
+              FlashMode.torch => Icons.flash_on,
+              _ => Icons.flash_off,
+            }),
+            onPressed: _ready ? _cycleFlash : null,
+          ),
           IconButton(
             tooltip: '从相册选图',
             icon: const Icon(Icons.photo_library_outlined),
