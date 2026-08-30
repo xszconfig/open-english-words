@@ -41,7 +41,7 @@
 - 构建在**临时干净目录**进行：仓库目录名含特殊字符（`\x08`），直接在仓库内构建 release 会因 AGP 增量 XML 报错；脚本已自动 rsync 到 `$TMPDIR/oew_build` 并拷回产物。
 - 交付 APK：`app/build/app/outputs/flutter-apk/app-release.apk`（arm64，推荐装机）。
 - GLM key 通过 `--dart-define=ZHIPU_API_KEY` 注入，**绝不写入代码/git**；无 key 时 App 自动走 Mock 模式（带 [示例] 徽标）。
-- 改动必须过：`flutter analyze` 0 问题、`flutter test` 全绿（当前 16 用例）。
+- 改动必须过：`flutter analyze` 0 问题、`flutter test` 全绿（当前 44 用例，数量随迭代增长，以实际为准）。
 
 ## 2. 端侧模型 / 原生改动注意事项
 
